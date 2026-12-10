@@ -27,7 +27,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     public static final String COL_DETAIL_JAWABAN_USER = "jawaban_user";
     public static final String COL_DETAIL_STATUS = "status";
 
-    // Query pembuatan tabel_sesi
     private static final String SQL_CREATE_TABLE_SESI =
             "CREATE TABLE " + TABLE_SESI + " (" +
                     COL_SESI_ID + " INTEGER PRIMARY KEY AUTOINCREMENT, " +
@@ -38,7 +37,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                     COL_SESI_SKOR + " INTEGER, " +
                     COL_SESI_CATATAN_WAKTU + " TEXT)";
 
-    // Query pembuatan tabel_detail d
     private static final String SQL_CREATE_TABLE_DETAIL =
             "CREATE TABLE " + TABLE_DETAIL + " (" +
                     COL_DETAIL_ID + " INTEGER PRIMARY KEY AUTOINCREMENT, " +
@@ -79,10 +77,19 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        db.execSQL("DROP TABLE IF EXISTS " + TABLE_DETAIL);
-        db.execSQL("DROP TABLE IF EXISTS tabel_salah");
-        db.execSQL("DROP TABLE IF EXISTS " + TABLE_SESI);
-        onCreate(db);
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE " + TABLE_SESI + " ADD COLUMN " + COL_SESI_NAMA_PLAYER + " TEXT DEFAULT 'Player'");
+            db.execSQL("ALTER TABLE " + TABLE_SESI + " ADD COLUMN " + COL_SESI_SKOR + " INTEGER DEFAULT 0");
+            db.execSQL("ALTER TABLE " + TABLE_SESI + " ADD COLUMN " + COL_SESI_CATATAN_WAKTU + " TEXT DEFAULT '-'");
+            db.execSQL("CREATE TABLE IF NOT EXISTS " + TABLE_DETAIL + " (" +
+                    COL_DETAIL_ID + " INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                    COL_DETAIL_SESI_ID + " INTEGER, " +
+                    COL_DETAIL_KATA + " TEXT, " +
+                    COL_DETAIL_JAWABAN_USER + " TEXT, " +
+                    COL_DETAIL_STATUS + " TEXT, " +
+                    "FOREIGN KEY (" + COL_DETAIL_SESI_ID + ") REFERENCES " +
+                    TABLE_SESI + "(" + COL_SESI_ID + ") ON DELETE CASCADE)");
+        }
     }
 
     public long simpanSesi(String namaPlayer, String level, int benar, int salah, int skor, String catatanWaktu, ArrayList<DetailJawaban> listDetail) {
@@ -119,7 +126,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         return sesiId;
     }
 
-
     public Cursor ambilSemuaSesi() {
         SQLiteDatabase db = this.getReadableDatabase();
         return db.query(
@@ -145,6 +151,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 COL_DETAIL_ID + " ASC"
         );
     }
+
     public void hapusSemuaRiwayat() {
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
@@ -157,5 +164,57 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         }
     }
 
+    public int hapusSesiById(long sesiId) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            int deleted = db.delete(TABLE_SESI, COL_SESI_ID + " = ?", new String[]{String.valueOf(sesiId)});
+            db.setTransactionSuccessful();
+            return deleted;
+        } finally {
+            db.endTransaction();
+        }
+    }
 
+    public ArrayList<String> ambilStatistikPerLevel() {
+        ArrayList<String> hasil = new ArrayList<>();
+        SQLiteDatabase db = getReadableDatabase();
+        Cursor cursor = db.rawQuery(
+                "SELECT " + COL_SESI_LEVEL + ", ROUND(AVG(" + COL_SESI_SKOR + "), 1), COUNT(*) " +
+                        "FROM " + TABLE_SESI + " GROUP BY " + COL_SESI_LEVEL,
+                null
+        );
+        try {
+            while (cursor.moveToNext()) {
+                String level = cursor.getString(0);
+                double rataSkor = cursor.getDouble(1);
+                int jumlahMain = cursor.getInt(2);
+                hasil.add("Level " + level + ": Rata-rata " + rataSkor + " (" + jumlahMain + "x main)");
+            }
+        } finally {
+            cursor.close();
+        }
+        return hasil;
+    }
+
+    public ArrayList<String> ambilKataSeringSalah() {
+        ArrayList<String> hasil = new ArrayList<>();
+        SQLiteDatabase db = getReadableDatabase();
+        Cursor cursor = db.rawQuery(
+                "SELECT " + COL_DETAIL_KATA + ", COUNT(*) AS total_salah " +
+                        "FROM " + TABLE_DETAIL + " WHERE " + COL_DETAIL_STATUS + " = 'Salah' " +
+                        "GROUP BY " + COL_DETAIL_KATA + " ORDER BY total_salah DESC LIMIT 5",
+                null
+        );
+        try {
+            while (cursor.moveToNext()) {
+                String kata = cursor.getString(0);
+                int totalSalah = cursor.getInt(1);
+                hasil.add(kata + " (" + totalSalah + "x salah)");
+            }
+        } finally {
+            cursor.close();
+        }
+        return hasil;
+    }
 }

@@ -19,12 +19,14 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Scanner;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends AppCompatActivity {
 
     private HashMap<String, String> kamusEasy, kamusMedium, kamusDifficult, kamus;
     private ArrayList<String> kataEasy, kataMedium, kataDifficult, kata, listSalah;
-    int JUMLAH_OPSI = 5, JUMLAH_SOAL = 10;       // JUMLAH_SOAL bisa diganti dari Pengaturan (via Intent)
+    int JUMLAH_OPSI = 5, JUMLAH_SOAL = 10;
     private RecyclerView rvOpsi;
     private OpsiAdapter adapter;
     private TextView textHasil;
@@ -41,9 +43,9 @@ public class MainActivity extends AppCompatActivity {
     private TextView textWaktu;
     private RadioGroup radioGroupLevel;
     private CountDownTimer timer;
-    private long durasiSoalMs = 15000;           // bisa diganti dari Pengaturan (via Intent)
+    private long durasiSoalMs = 15000;
     private long sisaMs = durasiSoalMs;
-    private boolean sudahDijawab = false;        // true setelah soal dijawab / waktu habis
+    private boolean sudahDijawab = false;
 
     private static final String KEY_SKOR_BENAR = "skor_benar";
     private static final String KEY_SKOR_SALAH = "skor_salah";
@@ -63,10 +65,10 @@ public class MainActivity extends AppCompatActivity {
     private ArrayList<DatabaseHelper.DetailJawaban> listDetailJawaban = new ArrayList<>();
     private long waktuMulaiSesiMs = 0;
 
-    // Salinan detail dalam bentuk String, hanya supaya bisa disimpan di Bundle saat layar diputar
     private final ArrayList<String> catKata = new ArrayList<>();
     private final ArrayList<String> catDipilih = new ArrayList<>();
     private final ArrayList<String> catStatus = new ArrayList<>();
+    private final ExecutorService executor = Executors.newSingleThreadExecutor();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -76,7 +78,6 @@ public class MainActivity extends AppCompatActivity {
 
         dbHelper = new DatabaseHelper(this);
 
-        // Nama, jumlah soal, dan detik per soal dikirim dari MenuActivity
         Intent intent = getIntent();
         if (intent != null) {
             if (intent.hasExtra("NAMA_PLAYER")) {
@@ -143,7 +144,6 @@ public class MainActivity extends AppCompatActivity {
         textWaktu = findViewById(R.id.waktu);
         radioGroupLevel = findViewById(R.id.radioGroupLevel);
 
-        // ---- Pulihkan state (rotasi layar) SEBELUM listener level dipasang ----
         boolean lanjutkanSoal = false;
         if (savedInstanceState != null) {
             skorBenar = savedInstanceState.getInt(KEY_SKOR_BENAR);
@@ -164,7 +164,6 @@ public class MainActivity extends AppCompatActivity {
             if (idLevel != 0) radioGroupLevel.check(idLevel);
             pilihLevel(radioGroupLevel.getCheckedRadioButtonId());
 
-            // listSalah dibangun ulang dari detail yang tersimpan
             for (int i = 0; i < catKata.size(); i++) {
                 if ("Salah".equals(catStatus.get(i))) {
                     listSalah.add(catKata.get(i) + ": " + kamus.get(catKata.get(i)));
@@ -182,7 +181,6 @@ public class MainActivity extends AppCompatActivity {
             }
         }
 
-        // Ganti level di tengah sesi = mulai sesi baru (supaya skor & detail konsisten)
         radioGroupLevel.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
             @Override
             public void onCheckedChanged(RadioGroup group, int checkedId) {
@@ -235,11 +233,18 @@ public class MainActivity extends AppCompatActivity {
         sudahDijawab = true;
 
         long totalWaktuDetik = (System.currentTimeMillis() - waktuMulaiSesiMs) / 1000;
-        String catatanWaktu = totalWaktuDetik + " detik";
-        int skorAkhir = (JUMLAH_SOAL > 0) ? (skorBenar * 100 / JUMLAH_SOAL) : 0;
+        final String catatanWaktu = totalWaktuDetik + " detik";
+        final int skorAkhir = (JUMLAH_SOAL > 0) ? (skorBenar * 100 / JUMLAH_SOAL) : 0;
 
-        dbHelper.simpanSesi(namaPlayer, kodelevel(), skorBenar, skorSalah,
-                skorAkhir, catatanWaktu, listDetailJawaban);
+        final String player = namaPlayer;
+        final String level = kodelevel();
+        final int benar = skorBenar;
+        final int salah = skorSalah;
+        final ArrayList<DatabaseHelper.DetailJawaban> salinanDetail = new ArrayList<>(listDetailJawaban);
+
+        executor.execute(() -> {
+            dbHelper.simpanSesi(player, level, benar, salah, skorAkhir, catatanWaktu, salinanDetail);
+        });
 
         Intent intent = new Intent(this, RingkasanHasil.class);
         intent.putExtra("NAMA_PLAYER", namaPlayer);
@@ -247,7 +252,7 @@ public class MainActivity extends AppCompatActivity {
         intent.putExtra("JUMLAH_SALAH", skorSalah);
         intent.putExtra("JUMLAH_SOAL", JUMLAH_SOAL);
         intent.putExtra("LEVEL", kodelevel());
-        intent.putStringArrayListExtra("DAFTAR_SALAH", new ArrayList<>(listSalah));  // salinan, karena akan di-clear
+        intent.putStringArrayListExtra("DAFTAR_SALAH", new ArrayList<>(listSalah));
 
         startActivity(intent);
 
@@ -414,6 +419,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        executor.shutdown();
         if (dbHelper != null) {
             dbHelper.close();
         }
@@ -437,7 +443,7 @@ public class MainActivity extends AppCompatActivity {
         outState.putStringArrayList(KEY_OPSI, opsiJawaban);
         outState.putLong(KEY_SISA_MS, sisaMs);
         outState.putInt(KEY_LEVEL, radioGroupLevel.getCheckedRadioButtonId());
-        Log.d(TAG_LC, "onSaveInstanceState, skor=" + skorBenar + "/" + skorSalah
+        Log.d(TAG_LC, "onSaveInstanceState, skor=" + skorBenar + "/" + skorSalah + " - "
                 + radioGroupLevel.getCheckedRadioButtonId());
     }
 }

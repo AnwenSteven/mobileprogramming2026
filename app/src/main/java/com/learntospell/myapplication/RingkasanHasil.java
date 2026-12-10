@@ -30,20 +30,23 @@ public class RingkasanHasil extends AppCompatActivity {
         int salah = intent.getIntExtra("JUMLAH_SALAH", 0);
         int jumlah_soal = intent.getIntExtra("JUMLAH_SOAL", 0);
         ArrayList<String> soalSalah = intent.getStringArrayListExtra("DAFTAR_SALAH");
+        if (soalSalah == null) {
+            soalSalah = new ArrayList<>();
+        }
+
         ArrayAdapter<String> adapter = new ArrayAdapter<>(
                 this, android.R.layout.simple_list_item_1, soalSalah
         );
 
-
+        int nilai = (jumlah_soal > 0) ? (benar * 100 / jumlah_soal) : 0;
         TextView summaryText = findViewById(R.id.ringkasan);
         summaryText.setText("Level: " + level +
                 "\n Benar: " + benar +
                 "\n Salah: " + salah +
-                "\n Nilai: " + benar * 100 / jumlah_soal);
+                "\n Nilai: " + nilai);
 
-        ListView listSalah =  findViewById(R.id.listSalah);
+        ListView listSalah = findViewById(R.id.listSalah);
         listSalah.setAdapter(adapter);
-
 
         Button btnMainLagi = findViewById(R.id.btnMainLagi);
         btnMainLagi.setOnClickListener(new View.OnClickListener() {
@@ -52,17 +55,5 @@ public class RingkasanHasil extends AppCompatActivity {
                 finish();
             }
         });
-
-        Button btnMenuUtama = findViewById(R.id.btnMenuUtama);
-        btnMenuUtama.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View view) {
-                Intent intent = new Intent(RingkasanHasil.this, MenuUtamaActivity.class);
-                intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-                startActivity(intent);
-                finish();
-            }
-        });
-
     }
 }
