@@ -11,10 +11,16 @@ import androidx.recyclerview.widget.RecyclerView;
 
 public class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.HistoryViewHolder> {
 
-    private Cursor cursor;
+    public interface OnItemClickListener {
+        void onItemClick(long sesiId, String ringkasan);
+    }
 
-    public HistoryAdapter(Cursor cursor) {
+    private Cursor cursor;
+    private final OnItemClickListener listener;
+
+    public HistoryAdapter(Cursor cursor, OnItemClickListener listener) {
         this.cursor = cursor;
+        this.listener = listener;
     }
 
     public void swapCursor(Cursor newCursor) {
@@ -39,6 +45,7 @@ public class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.HistoryV
             return;
         }
 
+        long sesiId = cursor.getLong(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_SESI_ID));
         String nama = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_SESI_NAMA_PLAYER));
         String level = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_SESI_LEVEL));
         int benar = cursor.getInt(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_SESI_BENAR));
@@ -46,9 +53,17 @@ public class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.HistoryV
         int skor = cursor.getInt(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_SESI_SKOR));
         String waktu = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_SESI_CATATAN_WAKTU));
 
+        String ringkasan = nama + " - Level " + level + " (Skor: " + skor + ")";
+
         holder.textHasil.setText(nama + " - Level " + level);
         holder.textSkor.setText("Skor: " + skor + " (Benar: " + benar + ", Salah: " + salah + ")");
         holder.textWaktu.setText("Lama Bermain : " + waktu);
+
+        holder.itemView.setOnClickListener(v -> {
+            if (listener != null) {
+                listener.onItemClick(sesiId, ringkasan);
+            }
+        });
     }
 
     @Override
